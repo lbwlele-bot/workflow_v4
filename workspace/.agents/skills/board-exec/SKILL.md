@@ -25,6 +25,8 @@ description: 板级执行阶段高层路由层（在本机 Ubuntu 上做）。�
 
 本 skill 给主 Agent 准备和验收板级任务使用。真实 case 的板级操作必须按 [workflow](../workflow/SKILL.md) 委派给子 Agent。主 Agent 按[控板能力模型](../../../docs/architecture-construction/v4/ARCHITECTURE.md)拆分操作，在 `leger/` 的 `board-exec` 任务里明确对象、必要的现场前提、允许动作、完成证据和异常后的接手方。任务粒度、现场协作和板级回执细节按实板方法另行共审。准备任务时先按本轮目标选能力、核对适用板型和起始状态。已有稳定方法按说明调用同目录 `scripts/` 的编排脚本，底层工具入口和具体板型约束见下文。
 
+用[板级任务模板](assets/board-exec-task.md)交代本轮要执行的任务和回传内容，派发到 [board-exec 执行工作区](../../../board-exec/AGENTS.md)。
+
 第一步不是立刻发命令，
 而是先把当前板状态和目标板状态说清。
 

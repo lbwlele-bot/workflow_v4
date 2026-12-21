@@ -87,6 +87,8 @@ v4 仓库地址为 [lbwlele-bot/workflow_v4](https://github.com/lbwlele-bot/work
   编译路由层
 - [board-exec](workspace/.agents/skills/board-exec/SKILL.md)
   板级执行入口及控板方法的维护位置，方法脚本随该 skill 放在 `scripts/`
+- [compile 执行工作区](workspace/compile/AGENTS.md)和[board-exec 执行工作区](workspace/board-exec/AGENTS.md)
+  Terra High 接收任务单时使用的专属入口和执行 skill
 
 按当前未解决的步骤使用对应 skill：
 

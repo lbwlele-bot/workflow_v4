@@ -1,6 +1,6 @@
 # AGENTS.md — NXP i.MX v4 工作区入口
 
-本工作区和所有本地 skill 供主 Agent 使用。这里说明整体流程，具体工程操作进入对应 skill。
+本目录是主 Agent 的工作区。受委派的子 Agent 分别使用 [compile 执行工作区](compile/AGENTS.md) 和 [board-exec 执行工作区](board-exec/AGENTS.md)。这里说明主流程，具体工程操作进入对应 skill。
 
 ## 这个工作区是干什么的
 
@@ -154,13 +154,13 @@
 
 #### 第 4 步：编译
 
-需要准备、复用或核对产物时，主 Agent 使用 [compile](.agents/skills/compile/SKILL.md) 确定本轮目标并准备任务。实际构建由子 Agent 通过 `compile-tool` 完成，主 Agent 收回执、验收并处理产物交接。
+需要准备、复用或核对产物时，主 Agent 使用 [compile](.agents/skills/compile/SKILL.md) 确定目标、范围和验收标准。子 Agent 在 [compile 执行工作区](compile/AGENTS.md) 按任务准备清单，自行核对 `prepare` 计划后执行 `run`。主 Agent 收回执、验收并处理产物交接。
 
 需要上板时，主 Agent 根据编译结果和 case 目标准备下一步板级任务。
 
 #### 第 5 步：板级执行
 
-需要上板验证时，主 Agent 按 [board-exec](.agents/skills/board-exec/SKILL.md) 准备任务，再委派子 Agent 操作板子并返回结果。已有合适产物时可以直接准备这一步。
+需要上板验证时，主 Agent 按 [board-exec](.agents/skills/board-exec/SKILL.md) 准备任务，交给 [board-exec 执行工作区](board-exec/AGENTS.md) 的子 Agent 操作并返回结果。已有合适产物时可以直接准备这一步。
 按 [v4 控板能力模型](docs/architecture-construction/v4/ARCHITECTURE.md) 确认本次动作和必要前提，例如：
 
 - 当前到底还在 `serial download`、已经进了 `U-Boot`，还是已经 `Linux-up`

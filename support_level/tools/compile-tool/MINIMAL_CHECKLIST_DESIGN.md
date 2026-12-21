@@ -107,8 +107,8 @@ cwd、env、原始命令和 rebuild/repack/reuse 结论。`run` 对同一张清�
 
 - M SDK producer 已接通当前 i.MX94/i.MX95 `flash_all`；Linux remoteproc
   消费 `nxp.mcore.elf` 的上板流程尚未实现
-- 已知 i.MX95 B0 和 i.MX943 A0 的 DDR/ELE/AHAB 已绑定 fixed-asset
-  catalog 和 canonical hash；其他 SoC/revision/package 组合不会默认放行
+- 已登记的 DDR/ELE/AHAB 按固件表校验。未登记的组合仍按 recipe 和本次清单
+  检查必需输入。
 - SCFW 需要按 release-package producer 单独建模
 - 不做通用多项目自动编排
 - 不删除旧 flashbin 深度模式和 schema v2 状态内核

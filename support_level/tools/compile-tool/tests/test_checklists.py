@@ -726,6 +726,19 @@ class RealProjectChecklistContractTests(unittest.TestCase):
             with self.assertRaisesRegex(ToolError, "unknown slots: m_payload"):
                 checklists.normalize_checklist(path)
 
+    def test_mkimage_fixed_asset_catalog_allows_unlisted_a1(self) -> None:
+        profile = profiles.load_compile_profile("imx-mkimage")
+        composition.validate_fixed_asset_contract(
+            profile["fixed_asset_contract"],
+            {
+                "soc": "iMX94",
+                "silicon_revision": "A1",
+                "lpddr_type": "lpddr4",
+                "oei_enabled": "YES",
+            },
+            {"artifacts": [], "files": []},
+        )
+
     def test_mkimage_fixed_asset_catalog_requires_exact_oei_firmware_set(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

@@ -5,16 +5,16 @@ description: 主 Agent 处理 NXP i.MX 编译、打包和产物复用的入口�
 
 # 编译手册
 
-主 Agent 在本工作区使用本 skill，完成编译目标判断、资源核对、任务派发、验收和交接。实际编译步骤必须委派子 Agent，在 Ubuntu 主机上通过 [compile-tool](../../../../support_level/tools/compile-tool/USAGE.md) 运行。`leger/*-compile-task.md` 记录本轮要执行的具体事项。
+主 Agent 用本 skill 确定目标、允许范围和验收标准。实际编译交给 [compile 执行工作区](../../../compile/AGENTS.md) 的子 Agent，在本机通过 [compile-tool](../../../../support_level/tools/compile-tool/USAGE.md) 运行。`leger/*-compile-task.md` 记录本轮任务。
 
 ## 准备本轮编译任务
 
 用 [编译任务模板](assets/compile-task.md) 交付本轮已经确定的内容：
 
 - **本轮目标和范围**：构建对象、本轮意图及理由、允许构建的组件或 job、期望产物。把会影响产物身份的关键选择写清，包括依赖组件需要重编还是只能作为已确认输入。
-- **源码和输入位置**：给出实际源码仓库或工作区的路径和 ref，以及使用的补丁、配置、固定输入或上游产物。区分共享源码基线与 case 内受控构建位置。工具链和其他固定信息若已由项目模板指定，引用模板即可。
-- **工具入口**：优先给出 case 内现有 `compile.yaml`，或者给出项目的 `COMPILE_CHECKLIST.yaml` 路径、本次清单写到哪里，以及需要填入的值。走通用或兼容路径时，给出已准备好的 manifest/request 或明确的操作手册和本轮获准的参数、命令及范围。
-- **执行顺序与回传**：写清每一步以什么条件继续、什么情况要停、预期产物和日志放哪。工程验收和是否准备部署交接由主 Agent 判断。
+- **源码和输入位置**：给出已确定的源码路径、ref、补丁、配置、固定输入或上游产物。待查项注明允许选择的范围，由子 Agent 核对实际路径和身份。
+- **工具入口**：已有合适的 case 清单或请求时可直接引用。其余情况由子 Agent 按项目说明准备 `compile.yaml` 或 manifest/request，决定任务范围内的具体命令和顺序。
+- **停止与回传**：写清什么情况要停、预期产物和日志落点。工程验收和是否准备部署交接由主 Agent 判断。
 
 通过 `support` 找资源。决策还没收敛时，先读 [编译任务准备](references/planning.md)，确认对象、源码与最小依赖。需要扩大构建范围、换版本或改源代码时，先重新明确任务范围。
 
@@ -22,7 +22,7 @@ description: 主 Agent 处理 NXP i.MX 编译、打包和产物复用的入口�
 
 1. **核对输入。** 对照源码位置、版本、配置和输入产物。路径转录和清单填值出错时，可以按任务纠正。补丁按已确认的方式应用。发现缺少必要输入，或需要改变源码、配置、目标和产物身份时，记下缺项并重新判断本轮计划。
 2. **按已指定的编译入口准备。** 已有清单时使用该清单。根据项目模板建清单时，只填本轮允许的值和意图。公共清单的原始命令、环境、执行目录、隔离、内部 manifest/request 和固定产物规则由工具与项目配置生成。
-3. **先 `prepare`，再执行 `run`。** 子 Agent 运行 `prepare` 后回传计划。主 Agent 核对组件与输入是否符合任务范围，并在 commentary 向用户完整展示受约束参数、实际命令、工作目录和环境变量，再由子 Agent 执行 `run`。这一步的展示无需逐次等待确认。请求或受约束的输入有变化时重新 `prepare` 并展示。工具阻断时，主 Agent 根据回传信息核对实际输入。
+3. **先 `prepare`，再执行 `run`。** 子 Agent 保存完整计划，自行核对输入、执行范围、命令、工作目录和环境变量。符合任务及工具规则后，直接用同一份清单或请求 `run`。请求或受约束输入变化时重新 `prepare` 并核对。需变更固定输入、扩大任务范围或补齐关键权限时，带具体证据回交主 Agent。
 4. **收取回执，核对产物。** 子 Agent 按 [编译回执模板](assets/compile-result.md) 返回执行结果。主 Agent 写同编号的 `*-compile-result.md`，结合工具输出和实际产物验收，再决定是否需要补做、重编或进入板级步骤。
 
 所有真实构建统一走 `compile-tool`。源码阅读、依赖分析和编译规划按相应资料完成。固定的编译规则由 `COMPILE_CHECKLIST.yaml`、`COMPILE_POLICY.yaml`、`COMPILE_PROFILE.yaml` 或工具逻辑承载。工具阻断的风险参数以命中的 `COMPILE_POLICY.yaml` 为准；公开清单通过 `prepare` 完成检查，通用或兼容请求通过 `requirements` 查看规则。OEI 和 imx-mkimage 的 silicon revision 必须由用户明确给出，并在执行命令中使用相同的 `REV`。
@@ -58,4 +58,4 @@ python3 workspace/.agents/skills/workflow/scripts/workflow.py record <case目录
 
 ## 派发编译任务
 
-主 Agent 先用本 skill 决定编译方式和范围，再启动编译子 Agent。按[编译任务模板](assets/compile-task.md)交付任务单，以及实际可读的源码、输入、工具入口和必要材料。可重复的检查和容易出错的项目操作交给 `compile-tool` 或项目配置。子 Agent 按任务运行，结束或阻塞时提交简短回执。主 Agent 根据回执判断要读哪些状态和日志，再完成验收、排查和部署交接。
+主 Agent 按[编译任务模板](assets/compile-task.md)交付目标、固定输入、范围和验收点。子 Agent 用自己的执行 skill 完成构建准备、执行和取证，结束或阻塞时提交回执。主 Agent 根据回执核对状态与日志，完成验收和部署交接。

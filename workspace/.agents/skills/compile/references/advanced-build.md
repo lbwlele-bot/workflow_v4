@@ -18,17 +18,17 @@ manifest 必须按 `compile-tool/SOFTWARE_STATE_SCHEMA.md`
 1. 执行 `compile-tool requirements <manifest>`，确认当前 component
    触发的受约束参数清单
 2. 执行 `compile-tool assess <manifest>`
-3. 如果是 `ACQUIRE_REQUIRED`，完整展示源码准备命令，
+3. 如果是 `ACQUIRE_REQUIRED`，保留源码准备计划并核对任务授权，
    再以同一 hash 执行 `compile-tool acquire`
 4. 重新 `assess`，读取 `MATCHED / CHANGES_OBSERVED` 状态摘要
 5. 按任务明确的范围和意图，在 schema v2 request 的 `decision.scope/reason` 中
-   声明直接变更组件和理由。`MATCHED` 是状态证据；有明确工程理由时，主 Agent 可以安排重编
+   声明直接变更组件和理由。`MATCHED` 是状态证据；有明确工程理由时，子 Agent 可在任务范围内安排重编
 6. 请求按 `compile-tool/REQUEST_SCHEMA.md` 绑定 manifest 和 assessment；
    unit 只能位于 scope 或其显式下游
 7. 执行 `compile-tool prepare <request>`
-8. 在 commentary 中向用户完整展示 `prepare` 输出的受约束参数、
-   assessment、LLM 决策范围、工作目录、环境变量和原始命令
-9. 无需逐次等待用户确认，执行 `compile-tool run <request>`
+8. 子 Agent 保存并自行核对 `prepare` 输出的受约束参数、assessment、
+   执行范围、工作目录、环境变量和原始命令
+9. 符合任务授权时直接执行 `compile-tool run <request>`。超出范围或缺关键输入时回交证据
 
 `state/software-state.yaml` 只能由工具生成。
 不要手工填写 hash、把失败产物标成成功，或绕过 decision scope

@@ -1,6 +1,6 @@
 # NXP i.MX 工程工作区 v4 架构
 
-本工作区和全部 skills 面向主 Agent。主 Agent 负责理解问题、确定任务、验收结果和推进 case。实际编译和板级操作必须委派给子 Agent。
+`workspace/` 是主 Agent 的工作区，负责理解问题、确定任务、验收结果和推进 case。[compile](../../../compile/AGENTS.md)和[board-exec](../../../board-exec/AGENTS.md)是子 Agent 的执行工作区，各有执行 skill。实际编译和板级操作必须委派给子 Agent。
 
 ## 0. 从 v3 到 v4
 
@@ -34,7 +34,7 @@ v3 快照还保留了 [`task-tool` 程序](../../../../support_level/tools/task-
 | `board-exec` | 根据现场探测确认当前板状态和允许动作，执行部署或运行验证，保存原始日志并维护板级事实。 | 交接产物缺失、hash 不符或组合不清时回 `compile`。如果现场结果让问题本身重新变得不明确，再回到问题分析。 |
 | `build-customer-release` | 从 case 的产物和证据组织客户集成包，验证补丁、包内容和技术声明。用户要求客户交付时进入。 | 缺交付产物回 `compile`，缺必要板级证据回 `board-exec`。 |
 
-主 Agent 根据 case 证据判断编什么、是否重编。`compile-tool` 负责观察构建状态、检查执行边界、执行编译和记录结果。清单型项目按同一份 `compile.yaml` 执行 `prepare` 和 `run`，通用或兼容项目按已有 manifest/request 接口执行。工具和项目配置管理固定的校验与命令生成。
+主 Agent 根据 case 证据确定构建目标和授权范围。子 Agent 依任务判断复用或重编并核对计划。`compile-tool` 负责观察构建状态、检查执行边界、执行编译和记录结果。清单型项目按同一份 `compile.yaml` 执行 `prepare` 和 `run`，通用或兼容项目按已有 manifest/request 接口执行。工具和项目配置管理固定的校验与命令生成。
 
 [AGENTS.md](../../../AGENTS.md) · [understanding](../../../.agents/skills/understanding/SKILL.md) · [support](../../../.agents/skills/support/SKILL.md) · [workflow](../../../.agents/skills/workflow/SKILL.md) · [compile-tool](../../../../support_level/tools/compile-tool/USAGE.md) · [build-customer-release](../../../.agents/skills/build-customer-release/SKILL.md) · [v3 架构](../v3/ARCHITECTURE.md)
 
@@ -73,7 +73,7 @@ v3 快照还保留了 [`task-tool` 程序](../../../../support_level/tools/task-
 
 ### 执行边界
 
-主 Agent 使用 [compile](../../../.agents/skills/compile/SKILL.md) 选择编译计划和工具入口，再委派子 Agent 进行编译。构建的稳定规则由 `compile-tool` 和项目配置承担。主 Agent 使用 [board-exec](../../../.agents/skills/board-exec/SKILL.md) 准备板级任务，再委派子 Agent 执行并回传运行证据。
+主 Agent 使用 [compile](../../../.agents/skills/compile/SKILL.md) 界定编译任务。编译子 Agent 准备清单、自行核对 `prepare` 计划，在授权内直接执行 `run`。构建的稳定规则由 `compile-tool` 和项目配置承担。主 Agent 使用 [board-exec](../../../.agents/skills/board-exec/SKILL.md) 准备板级任务，再委派子 Agent 执行并回传运行证据。
 
 [编译任务单](../../../.agents/skills/compile/assets/compile-task.md)写清本轮的输入、执行顺序和停止条件。[编译回执](../../../.agents/skills/compile/assets/compile-result.md)只记录执行结果、产物、日志和失败时的卡点及原始报错。工程验收与失败分析由主 Agent 负责。
 

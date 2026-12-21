@@ -84,9 +84,9 @@ SDK 发布包需要登录 NXP 获取，compile-tool 不自动下载。本地缺�
 `compile_targets/flashbin/RECIPE_CONTRACTS.yaml` 不再复制 M 镜像列表。当前完整
 非 M producer/fixed-input 合同先覆盖
 `iMX94/iMX95` 的 `flash_a55` 与 `flash_all`；其它 recipe 不会被静默放行。
-固定 AHAB/DDR firmware 同时绑定
-`compile_targets/flashbin/FIXED_ASSETS.yaml`；工具校验 role、目标文件名和
-SHA-256，不允许只靠文件名把相近版本混入当前 case。
+`compile_targets/flashbin/FIXED_ASSETS.yaml` 有匹配记录时，工具按记录校验
+AHAB/DDR 固件的 role、目标文件名和 SHA-256。未登记的组合仍按
+recipe 和本次清单检查必需输入。
 含 M payload 的 recipe 只接受 M producer 导出的 `nxp.mcore.bin`；工具同时
 验证 producer 成功状态、当前文件哈希、SoC 与 core role。裸 M 文件输入和
 `nxp.mcore.elf` 都不能进入 flash.bin。

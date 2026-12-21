@@ -6,6 +6,7 @@
 !.gitignore
 
 # Allow selected top-level lightweight docs.
+!AGENTS.md
 !README.md
 !workspace/
 !support_level/
@@ -15,6 +16,18 @@ workspace/*
 !workspace/AGENTS.md
 !workspace/docs/
 !workspace/.agents/
+!workspace/compile/
+!workspace/compile/AGENTS.md
+!workspace/compile/.agents/
+!workspace/compile/.agents/skills/
+!workspace/compile/.agents/skills/compile-execution/
+!workspace/compile/.agents/skills/compile-execution/SKILL.md
+!workspace/board-exec/
+!workspace/board-exec/AGENTS.md
+!workspace/board-exec/.agents/
+!workspace/board-exec/.agents/skills/
+!workspace/board-exec/.agents/skills/board-execution/
+!workspace/board-exec/.agents/skills/board-execution/SKILL.md
 workspace/docs/*
 !workspace/docs/README.md
 !workspace/docs/NXP_V2_WORKSPACE_PRESENTATION.md
@@ -65,6 +78,8 @@ workspace/.agents/skills/support/*
 workspace/.agents/skills/understanding/*
 workspace/.agents/skills/workflow/*
 !workspace/.agents/skills/board-exec/SKILL.md
+!workspace/.agents/skills/board-exec/assets/
+!workspace/.agents/skills/board-exec/assets/board-exec-task.md
 !workspace/.agents/skills/board-exec/scripts/
 !workspace/.agents/skills/board-exec/scripts/**/
 !workspace/.agents/skills/board-exec/scripts/**/*.md

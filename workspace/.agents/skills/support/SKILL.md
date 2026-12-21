@@ -67,7 +67,7 @@ description: 支撑层资源入口。用于回答当前 `support_level/` 里有�
 - 当前本地有没有某块板可直接用的镜像包
 - 这次拿来烧写或对比的镜像基线在哪
 
-当前能看到的内容已经包括 `i.MX93`、`i.MX943`、`i.MX95` 的镜像包目录。
+镜像按任务需要准备，具体可用输入以 [Image 目录](../../../../support_level/Image/README.md)和当前 case 为准。
 
 ### `SoC_material/`
 

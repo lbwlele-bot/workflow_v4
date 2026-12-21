@@ -442,17 +442,12 @@ def validate_fixed_asset_contract(
     if selectors != contract_reference["selectors"]:
         raise ToolError("fixed asset contract selectors do not match the profile")
     selected_contract: Any = raw.get("assets")
-    selector_values: list[str] = []
     for selector in selectors:
+        options = mapping_value(selected_contract, "fixed asset selector matrix")
         value = parameters[selector]
-        selector_values.append(value)
-        selected_contract = mapping_value(
-            selected_contract, "fixed asset selector matrix"
-        ).get(value)
-        if selected_contract is None:
-            raise ToolError(
-                "unsupported fixed asset combination: " + "/".join(selector_values)
-            )
+        if value not in options:
+            return
+        selected_contract = options[value]
     contract = mapping_value(selected_contract, "selected fixed asset contract")
     reject_unknown_keys(contract, {"owned_slots", "files"}, "selected fixed asset contract")
     owned_slots = contract.get("owned_slots")
