@@ -19,6 +19,8 @@
 - 这块板哪些操作前提已经被证实
 - 这块板有哪些确定能复用的注意事项
 
+准备一次实际板控任务时，从 [board-exec](../../workspace/.agents/skills/board-exec/SKILL.md) 选择方法，其 `scripts/` 保存实测后固化的编排脚本。板型知识用于确认脚本的适用范围和前提，实板参考记录从 case 查找，模型执行与任务单评测见 [板级 benchmark](../benchmark/board-exec/README.md)。
+
 ## 这里该放什么
 
 只放已经被现场验证过、下次很可能还会直接复用的内容，例如：

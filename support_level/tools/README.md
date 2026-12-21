@@ -42,6 +42,8 @@ tools/
 - `bcu` 和 `uuu` 是固定 root 工具：任何调用都必须带 `sudo -n`
 - `sudo -n` 失败就报告权限问题，不先尝试或回退到普通用户执行
 
+实际板控任务的动作顺序、适用板型和证据要求由 [board-exec](../../workspace/.agents/skills/board-exec/SKILL.md) 组织，方法脚本随该 skill 放在 `scripts/`。脚本调用这里的底层工具，板型和接线差异查 [board_knowledge](../board_knowledge/README.md)。
+
 ## 当前工具
 
 - `bcu/`

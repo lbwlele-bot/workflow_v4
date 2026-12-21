@@ -1,6 +1,6 @@
 # NXP i.MX 工程工作区 v4
 
-这是 NXP i.MX 板级开发系统的轻量 Git 视图。v4 使用单个 Agent 执行 case，并给编译和板级步骤分别保存任务与回执。
+这是给主 Agent 使用的 NXP i.MX 板级开发工作区。v4 由主 Agent 推进 case，实际编译和板级操作委派给子 Agent，并分别保存任务与回执。
 
 v4 仓库地址为 [lbwlele-bot/workflow_v4](https://github.com/lbwlele-bot/workflow_v4)。
 
@@ -49,6 +49,8 @@ v4 仓库地址为 [lbwlele-bot/workflow_v4](https://github.com/lbwlele-bot/work
 - [workspace/AGENTS.md](workspace/AGENTS.md) 说明怎么开工、推进和归档 case。
 - [v4 架构](workspace/docs/architecture-construction/v4/ARCHITECTURE.md) 说明职责、执行边界和交接设计。
 - [workflow](workspace/.agents/skills/workflow/SKILL.md) 说明怎样发任务、写回执和在 case 中续做。
+- [v4 施工方案](workspace/docs/architecture-construction/v4/CONSTRUCTION.md) 说明目录迁移、入口同步和实板方法落地顺序。
+- [benchmark](support_level/benchmark/README.md) 保存编译和板级评测，评估模型表现和任务说明质量。
 - [v3 施工手册](workspace/docs/architecture-construction/v3/CONSTRUCTION.md) 记录分布式 `RELATION.yaml` 的建设方法。
 
 ## 顶层结构
@@ -83,8 +85,8 @@ v4 仓库地址为 [lbwlele-bot/workflow_v4](https://github.com/lbwlele-bot/work
   资源入口层
 - `.agents/skills/compile/SKILL.md`
   编译路由层
-- `.agents/skills/board-exec/SKILL.md`
-  板级执行路由层
+- [board-exec](workspace/.agents/skills/board-exec/SKILL.md)
+  板级执行入口及控板方法的维护位置，方法脚本随该 skill 放在 `scripts/`
 
 按当前未解决的步骤使用对应 skill：
 
@@ -128,6 +130,8 @@ v4 仓库地址为 [lbwlele-bot/workflow_v4](https://github.com/lbwlele-bot/work
   交叉编译工具链和环境输入
 - `tools/`
   主机侧工具入口
+- [benchmark/](support_level/benchmark/README.md)
+  编译和板级评测定义、运行结论与证据索引
 - `work/`
   每个 case 的完整过程记录
 - `to_absorb/`

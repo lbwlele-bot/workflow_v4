@@ -12,6 +12,7 @@
 - `release_packages/`
 - `software_stacks/`
 - `tools/`
+- `benchmark/`
 - `linux_document/`
 - `toolchain/`
 - `firmware/`
@@ -26,10 +27,13 @@
 - `release_packages/` 放不可通过 Git 切版本的厂商 release 包，例如 `m_freertos_sdk` 和 `SCFW`
 - `firmware/` 放 DDR firmware、AHAB 等固定二进制输入
 - `board_knowledge/` 放板级操作时已经被实测证明、后续可复用的知识
-- `tools/` 放主机侧工具，长期形态是 `工具目录 + USAGE.md + 程序本体`
+- [`tools/`](tools/README.md) 放主机侧工具，长期形态是 `工具目录 + USAGE.md + 程序本体`
+- [`benchmark/`](benchmark/README.md) 放编译和板级评测定义、运行结论及 case 证据索引
 - `to_absorb/` 放待归纳的高价值信息，保留来源 case，后续再决定吸收到哪一层
 - [`work/`](work/README.md) 放 case 的任务、回执、日志、产物和临时修改。每个 case 的步骤交接放在 `leger/`
 - `toolchain/`、`firmware/`、`release_packages/` 可在各自目录下补最小 README 作为入口
+
+控板方法先在 [case](work/README.md) 实测，已验证的板型事实写进 [board_knowledge/](board_knowledge/README.md)。稳定动作通过底层工具、配置或 [board-exec](../workspace/.agents/skills/board-exec/SKILL.md) 的 `scripts/` 复用，再建立对应的板级评测。原始日志和产物保存在 case。
 
 这里的文档主要负责：
 

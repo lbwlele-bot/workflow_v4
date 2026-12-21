@@ -5,9 +5,7 @@ description: 支撑层资源入口。用于回答当前 `support_level/` 里有�
 
 # 支撑层
 
-当前支撑层根目录：
-
-`/home/ives/桌面/NXP_v2/support_level`
+支撑层根目录是与 `workspace/` 同级的 [support_level/](../../../../support_level/README.md)。
 
 这层主要负责：
 
@@ -84,7 +82,7 @@ description: 支撑层资源入口。用于回答当前 `support_level/` 里有�
 如果问题落在“查芯片资料、查 RM、查板级硬件资料”，先从这里找。
 
 对 `i.MX` RM 内容类问题，默认必须先使用
-`/home/ives/桌面/NXP_v2/support_level/tools/imx-rm/USAGE.md`：
+[imx-rm/USAGE.md](../../../../support_level/tools/imx-rm/USAGE.md)：
 先用 `lookup` / `workset` 定位章节，再用 `extract` 抽取证据。
 原始 PDF 仍是权威来源，但直接翻 PDF 是 fallback。
 
@@ -263,6 +261,10 @@ description: 支撑层资源入口。用于回答当前 `support_level/` 里有�
 - `imx95`
 
 如果问题是在找 DDR firmware、ELE / AHAB 或其他固定 blob，先看这里。
+
+### `benchmark/`
+
+[benchmark](../../../../support_level/benchmark/README.md) 提供编译和板级测试定义、结果和证据索引。准备板级方法时进入 [board-exec](../board-exec/SKILL.md)，控板脚本随该 skill 放在 `scripts/`。板型事实和底层工具用法分别查询 `board_knowledge/` 和 `tools/`，实际任务、回执和原始证据仍从对应 case 读取。
 
 ### `work/`
 

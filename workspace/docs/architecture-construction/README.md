@@ -4,8 +4,10 @@
 
 ## 当前版本
 
-- [v4/ARCHITECTURE.md](v4/ARCHITECTURE.md) 说明当前单 Agent 工作流、执行边界和交接文件。
+- [v4/ARCHITECTURE.md](v4/ARCHITECTURE.md) 从 v3 工程基线说明主 Agent 与子 Agent 的分工、控板能力模型和交接边界。
+- [v4/CONSTRUCTION.md](v4/CONSTRUCTION.md) 记录目录迁移及后续逐项固化控板方法的顺序。控板脚本随 [board-exec](../../.agents/skills/board-exec/SKILL.md) 维护。
 - [workflow](../../.agents/skills/workflow/SKILL.md) 说明 case 中怎样发任务、写回执和续做。
+- [benchmark](../../../support_level/benchmark/README.md) 是编译和板级评测入口。
 
 ## 历史版本
 

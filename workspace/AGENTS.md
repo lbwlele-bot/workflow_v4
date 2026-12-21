@@ -1,7 +1,6 @@
 # AGENTS.md — NXP i.MX v4 工作区入口
 
-这里放本工作区的入口规则和本地 skill。
-具体执行细节按需进入对应 skill，不在入口层展开。
+本工作区和所有本地 skill 供主 Agent 使用。这里说明整体流程，具体工程操作进入对应 skill。
 
 ## 这个工作区是干什么的
 
@@ -15,8 +14,7 @@
 并保留它对应的 case 来源；后续再由用户择时审阅，决定吸收到 `skill`、
 `support_level` 或 memory 的哪一层。
 
-本工作区（Codex，VS Code workspace）只放 skill 等轻量内容。任务的日志、产物、过程记录
-放在同级 `../support_level/` 下的对应目录。
+本工作区放入口说明、skill 和设计文档。控板方法脚本随 `board-exec` 放在 `scripts/`。[benchmark](../support_level/benchmark/README.md)、任务的日志、产物和过程记录放在同级 `../support_level/` 下的对应目录。工程演进与实施进度见 [v4 架构](docs/architecture-construction/v4/ARCHITECTURE.md)和 [施工方案](docs/architecture-construction/v4/CONSTRUCTION.md)。
 
 ## 有哪些 skill，何时用
 
@@ -34,7 +32,7 @@
 
 ## 开工方式
 
-先按这个总手册判断当前 unresolved step，再进入对应下层 skill。当前由同一个 Agent 推进 case。执行真实 case 的 `compile` 或 `board-exec` 前，按 [`workflow`](.agents/skills/workflow/SKILL.md) 在 `leger/` 发任务，完成或阻塞后写同编号回执。按回执的实际证据决定下一步。
+主 Agent 按本手册判断当前 unresolved step，再进入对应 skill。**实际编译和实际板级操作必须委派给子 Agent。** 主 Agent 按 [`workflow`](.agents/skills/workflow/SKILL.md) 在 `leger/` 准备任务，向子 Agent 提供任务单和本轮所需材料，收取同编号回执，完成验收并决定下一步。需求理解、资料查找和只分析现有证据的工作由主 Agent 推进。
 
 ### 本地有哪些资源能用
 
@@ -74,8 +72,7 @@
 
 **B. 板子物理状态**
 
-只有任务会触碰真实板子时才必须补齐这一组。
-包括烧写、`bcu`、`uuu`、串口、boot mode、复位、启动、登录、网络验证等动作。
+真实板级任务按本次动作核对它依赖的现场条件。下面各项按需选择，已有的板级硬规则仍需满足。
 
 - 具体是哪块板：
   芯片型号、流片版本、封装、DDR 类型
@@ -157,63 +154,14 @@
 
 #### 第 4 步：编译
 
-当任务已经明确落到“准备/复用/确认产物链路”这一层时，
-进入 `compile`。
+需要准备、复用或核对产物时，主 Agent 使用 [compile](.agents/skills/compile/SKILL.md) 确定本轮目标并准备任务。实际构建由子 Agent 通过 `compile-tool` 完成，主 Agent 收回执、验收并处理产物交接。
 
-这里说的不是一个孤立命令，
-而是进入 `compile` 这个 skill 及其背后的模块化源码说明、构建边界和相关支撑层资料。
-
-源码阅读、依赖分析和编译规划不需要调用执行工具。
-实际构建前按 `workflow` 发 `compile` 任务，确定本轮的范围和预期产物。
-准备执行第一条真实编译命令时，
-必须统一走：
-
-`../support_level/tools/compile-tool/compile-tool`
-
-先按该工具的 schema 在当前 case 中准备编译请求，
-执行 `prepare`，并在 commentary 中向用户完整展示受约束参数、
-工作目录、环境变量和原始编译命令；随后执行 `run`。
-展示后不要求用户逐次确认。
-
-规范工作流中不直接执行裸 `make`、`cmake`、`ninja`、`bitbake`
-或其它真实编译命令。
-如果请求内容变化，必须重新 `prepare`、重新展示，再执行。
-
-不要把 SoC、silicon revision、封装、板型、DDR 和软件版本做成
-所有编译对象的全局必填身份。只有被 `COMPILE_POLICY.yaml`
-命中的 component 参数才强制阻断。
-LLM 不靠记忆猜参数清单；真实编译前先用
-`compile-tool requirements <manifest>` 查看当前 component 触发的硬规则。
-当前 OEI 和 imx-mkimage/flashbin 的 silicon revision 必须询问用户，
-并在对应 make 命令中显式传递 `REV=<value>`；不能猜测或依赖默认值。
-
-OEI、ATF、U-Boot、OP-TEE、SMFW 和 imx-mkimage 使用项目级
-`COMPILE_CHECKLIST.yaml`。AI 只维护
-`records/compile/<project>/compile.yaml`，然后向 compile-tool 提交同一清单的
-`prepare -> run`。profile、manifest、assessment、request 和 hash 由工具内部管理；
-直接提交这些项目的 manifest/request 执行会被阻断。已知 AHAB/DDR
-固定资产由 flashbin fixed-asset matrix 绑定 role、落位和 SHA-256。
-M SDK 使用 `records/compile/m_freertos_sdk/compile.yaml` 公共清单；AI 只填写
-SDK、jobs 和 intent，不能填写 backend、原始命令、输出路径或内部
-manifest/request。含 M payload 的 mkimage recipe 只能消费该 producer 的
-`nxp.mcore.bin`。旧 flashbin 深度模式继续服务不含 M payload 的兼容链路和
-尚未迁移的 SCFW 链路。
-
-构建完成或阻塞后，按 `workflow` 写编译回执。如果 case 需要上板，再根据产物与验证目标单独发板级任务。
-
-公开 `compile.yaml` 清单由 `prepare` 内部完成状态评估。直接使用 schema v2 manifest/request 的目标，
-先由 `compile-tool assess` 读取当前 case 的 manifest。
-通用 target 推荐放在 `records/compile/<target>/manifest.yaml`；
-flashbin 深度模式继续使用 `records/compile-manifest.yaml`。
-`assess` 只提供 `MATCHED / CHANGES_OBSERVED` 状态证据，不替 LLM 决定重编。
-LLM 必须在 request 中声明 `decision.scope/reason`；工具只允许执行该 scope
-及 manifest 明确声明的下游组件。`ACQUIRE_REQUIRED` 先走 hash 绑定的源码准备。
-`state/software-state.yaml` 只能由工具生成和更新。
+需要上板时，主 Agent 根据编译结果和 case 目标准备下一步板级任务。
 
 #### 第 5 步：板级执行
 
-需要上板验证时，先按 `workflow` 发 `board-exec` 任务，再进入 `board-exec`。已有合适产物时可以直接准备这一步。
-这一步不是直接“动板子”，而是先把几条板级前提说清：
+需要上板验证时，主 Agent 按 [board-exec](.agents/skills/board-exec/SKILL.md) 准备任务，再委派子 Agent 操作板子并返回结果。已有合适产物时可以直接准备这一步。
+按 [v4 控板能力模型](docs/architecture-construction/v4/ARCHITECTURE.md) 确认本次动作和必要前提，例如：
 
 - 当前到底还在 `serial download`、已经进了 `U-Boot`，还是已经 `Linux-up`
 - 当前这一步允许做的是 first-stage、second-stage、`U-Boot` 配置，还是 `Linux rproc`
@@ -229,6 +177,8 @@ LLM 必须在 request 中声明 `decision.scope/reason`；工具只允许执行�
 #### 第 6 步：用日志反馈，继续迭代
 
 根据板级回执和串口/运行日志判断下一步。需要改代码时，回到第 3/4 步并发布新的编译任务。
+
+把实测操作固化为可复用方法时，为该方法建立或更新 [benchmark](../support_level/benchmark/README.md)。保存本轮评测以及对应的任务单、回执和原始证据路径。
 
 #### 第 7 步：生成客户交付包
 
@@ -249,10 +199,7 @@ LLM 必须在 request 中声明 `decision.scope/reason`；工具只允许执行�
 - 执行任务时，遇到新的、可复用的、有长期价值的信息，先整理到 `../support_level/to_absorb/`，并保留它来自哪个 case。
 - 破坏性操作（烧写、覆盖、改配置、装卸软件）动手前先确认；只读 / 查询类（看串口、读日志、grep 代码）可直接做。
 - 共享源码基线原则上保持可还原；允许做源码浏览、版本核对和可逆的 checkout / tag / branch 切换。需要长期保留修改、构建产物或运行态污染时，再转到当前 `../support_level/work/<case>/` 处理。
-- 本工作区所有真实编译统一通过 `compile-tool prepare -> 展示 -> run` 执行；工具不替代原始命令和项目手册。
-- 使用 schema v2 manifest/request 时先 `assess` 再 `prepare`。公开 `compile.yaml` 由工具在 `prepare` 内完成这步。
-  `software-state.yaml` 由工具维护，请求中的组件受 decision scope 约束。
-  状态观察为 `REUSE` 不禁止 LLM 基于明确理由主动重编。
+- 真实编译统一走 `compile-tool`，按 [compile](.agents/skills/compile/SKILL.md) 执行。
 - 如果任务进入真实 case，且后续会跨 `compile -> board-exec` 推进，就启用 case 级状态维护，而不是只依赖对话上下文。
 - 状态实例只落在当前 case 下，不落在全局规则层，也不落在 skill 自己目录里。
 - `board-exec` 在任何会改变板状态的动作前后，都必须重新探测；旧日志、旧串口观察和单次命令成功，都不能直接覆盖当前事实。
