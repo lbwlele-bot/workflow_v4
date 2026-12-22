@@ -58,14 +58,15 @@ revision、SOC、recipe、producer/fixed input 选择和本轮 intent 后，
 `oei_enabled=YES` 时必须选择 `oei` artifact，并和 consumer 的 silicon
 revision 一致。
 
-`soc.mak` 是 recipe 依赖和 M 镜像文件名的事实源。compile-tool 从清单选择的
-源码 ref 读取 `<SOC>/soc.mak`，自动提取当前 target 实际需要的 M payload，
+`soc.mak` 是 recipe 依赖和 M 镜像文件名的事实源。compile-tool 从实际选用源码的
+`<SOC>/soc.mak` 提取当前 target 实际需要的 M payload，
 不把 `m7/m33s/m70/m71` 列表复制到额外 YAML，也不让 AI 阅读 Makefile 全文。
 
 `compile_targets/flashbin/RECIPE_CONTRACTS.yaml` 只补充 `soc.mak` 没有表达的
 producer 类型、身份关系和当前非 M 输入合同。当前完整 producer/fixed-input
 组合仍只覆盖 `iMX94/iMX95` 的
-`flash_a55` 和 `flash_all`；未登记 recipe 不会静默执行。
+`flash_a55` 和 `flash_all`。其他目标按选定源码填写本次输入，`prepare` 提示缺少
+预置规则，打包依赖由 `make` 检查。
 
 `COMPILE_POLICY.yaml` 独立要求 make 命令显式传 `REV=<value>`，并强制所有
 step 在项目自己的 `isolated_git` 副本中执行。

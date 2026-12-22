@@ -628,6 +628,7 @@ def _assess_generic(manifest: dict[str, Any]) -> dict[str, Any]:
     return {
         "status": "READY",
         "state_summary": "CHANGES_OBSERVED" if observed_units else "MATCHED",
+        "source": source_result,
         "assessment_hash": hash_data(semantic_payload),
         "observations": observations,
         "observed_units": observed_units,

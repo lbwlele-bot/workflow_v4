@@ -104,8 +104,7 @@ def _catalog() -> dict[str, dict[str, Any]]:
             label,
         )
         archive_relative = _safe_relative(item.get("archive"), f"{label}.archive")
-        archive = (CATALOG_PATH.parent / archive_relative).resolve(strict=False)
-        require_within(archive, CATALOG_PATH.parent.resolve(), f"{label}.archive")
+        archive = CATALOG_PATH.parent / archive_relative
         expected_hash = normalize_hash(_scalar(item.get("sha256"), f"{label}.sha256"))
         boards_raw = mapping_value(item.get("boards"), f"{label}.boards")
         boards: dict[str, dict[str, str]] = {}
@@ -176,13 +175,14 @@ def _resolve_package(
     if archive_value is None:
         if known is None:
             raise _package_required(package_id, archive=None, sdk_release=None)
-        archive = Path(known["archive"])
-        if not archive.is_file():
+        entry = Path(known["archive"])
+        if not entry.is_file():
             raise _package_required(
                 package_id,
-                archive=archive,
+                archive=entry,
                 sdk_release=known["sdk_release"],
             )
+        archive = entry.resolve()
         actual_hash = hash_file(archive)
         if actual_hash != known["sha256"]:
             raise ToolError(
@@ -194,9 +194,12 @@ def _resolve_package(
             raise ToolError("M SDK checklist.sdk.sdk_release conflicts with the known package")
         if sdk.get("trust_reason") is not None:
             raise ToolError("M SDK checklist.sdk.trust_reason is only for a case-provided package")
-        return {**known, "assurance": "catalog_verified"}
+        return {**known, "archive": str(archive), "assurance": "catalog_verified"}
 
-    archive = _case_path(archive_value, "M SDK checklist.sdk.archive", case_root)
+    archive = Path(_scalar(archive_value, "M SDK checklist.sdk.archive")).expanduser()
+    if not archive.is_absolute():
+        archive = case_root / _safe_relative(archive_value, "M SDK checklist.sdk.archive")
+    archive = archive.resolve()
     release = (
         _scalar(sdk.get("sdk_release"), "M SDK checklist.sdk.sdk_release")
         if sdk.get("sdk_release") is not None
@@ -469,7 +472,10 @@ def normalize_m_sdk_checklist(path: Path) -> dict[str, Any]:
     archive = _Archive(Path(package["archive"]))
     _validate_backend_layout(archive, backend)
 
-    compiler = Path(_scalar(sdk.get("compiler"), "M SDK checklist.sdk.compiler")).expanduser().resolve(strict=False)
+    compiler_entry = Path(_scalar(sdk.get("compiler"), "M SDK checklist.sdk.compiler")).expanduser().absolute()
+    compiler = compiler_entry.resolve()
+    if not compiler.name.endswith("arm-none-eabi-gcc"):
+        compiler = compiler_entry
     if not compiler.is_file() or not compiler.name.endswith("arm-none-eabi-gcc"):
         raise ToolError(f"M SDK compiler must be an arm-none-eabi-gcc executable: {compiler}")
     compiler_output = run_command([str(compiler), "--version"], cwd=case_root).stdout.decode(
@@ -862,7 +868,8 @@ def _unscoped_are_reusable(checklist: dict[str, Any], assessment: dict[str, Any]
     if changed:
         raise ToolError(
             "M SDK jobs outside intent.scope do not have reusable successful state: "
-            + ", ".join(changed)
+            + ", ".join(changed),
+            status="REUSE_UNAVAILABLE",
         )
 
 
@@ -982,8 +989,11 @@ def prepare_m_sdk_checklist(path: Path) -> int:
 
 
 def _run_normalized(checklist: dict[str, Any]) -> int:
+    prepared_path = _prepared_path(checklist)
+    if not prepared_path.is_file():
+        raise ToolError("prepared M SDK record is missing; run prepare first", status="REPREPARE_REQUIRED")
     prepared = mapping_value(
-        load_yaml(_prepared_path(checklist), "prepared M SDK checklist record"),
+        load_yaml(prepared_path, "prepared M SDK checklist record"),
         "prepared M SDK checklist record",
     )
     manifest = materialize_m_sdk_manifest(checklist)
@@ -993,23 +1003,32 @@ def _run_normalized(checklist: dict[str, Any]) -> int:
         or prepared.get("manifest_hash") != manifest["hash"]
         or prepared.get("package_sha256") != checklist["package"]["sha256"]
     ):
-        raise ToolError("M SDK checklist or package changed after prepare; run prepare again")
+        raise ToolError(
+            "M SDK checklist or package changed after prepare; run prepare again",
+            status="REPREPARE_REQUIRED",
+        )
     assessment = assess(manifest)
     if assessment["status"] == "ACQUIRE_REQUIRED":
         if prepared.get("acquisition_plan_hash") != assessment["source"]["plan_hash"]:
-            raise ToolError("M SDK source acquisition plan changed after prepare")
+            raise ToolError(
+                "M SDK source acquisition plan changed after prepare; run prepare again",
+                status="REPREPARE_REQUIRED",
+            )
         result = execute_acquisition(manifest, assessment["source"]["plan_hash"])
         if result != 0:
             return result
         assessment = assess(manifest)
     elif prepared.get("assessment_hash") != assessment.get("assessment_hash"):
-        raise ToolError("M SDK software state changed after prepare; run prepare again")
+        raise ToolError(
+            "M SDK software state changed after prepare; run prepare again",
+            status="REPREPARE_REQUIRED",
+        )
     if assessment["status"] != "READY":
         raise ToolError("M SDK source is not ready after acquisition")
     _unscoped_are_reusable(checklist, assessment)
     if not checklist["intent"]["scope"]:
         if assessment["state_summary"] != "MATCHED":
-            raise ToolError("M SDK checklist requests reuse but state has changes")
+            raise ToolError("M SDK checklist requests reuse but state has changes", status="REUSE_UNAVAILABLE")
         state = load_state(manifest)
         write_state(manifest, state)
         print("compile-tool: M SDK checklist state matched; reused producer outputs")

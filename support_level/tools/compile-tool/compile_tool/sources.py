@@ -10,6 +10,7 @@ from typing import Any
 import zipfile
 
 from .common import (
+    GIT_COMMIT_RE,
     ToolError,
     atomic_write_yaml,
     hash_data,
@@ -48,7 +49,9 @@ def _is_git_repo(path: Path) -> bool:
 
 def _resolve_ref(repo: Path, ref_kind: str, ref: str, remote: str) -> tuple[str, str] | None:
     candidates: list[str]
-    if ref_kind == "tag":
+    if GIT_COMMIT_RE.fullmatch(ref):
+        candidates = [ref]
+    elif ref_kind == "tag":
         candidates = [f"refs/tags/{ref}"]
     elif ref_kind == "branch":
         candidates = [f"refs/heads/{ref}", f"refs/remotes/{remote}/{ref}"]
@@ -112,6 +115,7 @@ def _operation(
     *,
     kind: str = "command",
     marker: dict[str, Any] | None = None,
+    network: bool = False,
 ) -> dict[str, Any]:
     result = {
         "component": component,
@@ -122,7 +126,13 @@ def _operation(
     }
     if marker is not None:
         result["marker"] = marker
+    if network:
+        result["network"] = True
     return result
+
+
+def _remote_uses_network(url: str) -> bool:
+    return not url.startswith("file://") and ":" in url.split("/", 1)[0]
 
 
 def _iter_sources(manifest: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -168,6 +178,10 @@ def _archive_kind(path: Path) -> str:
     if lower.endswith((".tar.gz", ".tgz")):
         return "tar_gz"
     if lower.endswith(".tar"):
+        return "tar"
+    if zipfile.is_zipfile(path):
+        return "zip"
+    if tarfile.is_tarfile(path):
         return "tar"
     raise ToolError(f"unsupported release archive format: {path}")
 
@@ -348,23 +362,31 @@ def _assess_git(
 ) -> None:
     canonical = Path(source["canonical_path"])
     case_path = Path(source["case_path"])
-    if not _is_git_repo(canonical):
-        raise ToolError(f"managed canonical source is not a Git work tree: {canonical}")
-    _validate_remote(source, canonical)
+    pinned = GIT_COMMIT_RE.fullmatch(source["ref"]) is not None
 
     if case_path.exists():
         if not _is_git_repo(case_path):
             raise ToolError(f"case source path exists but is not a Git work tree: {case_path}")
-        _validate_case_provenance(case_path, canonical, source["remote_url"])
+        if not pinned:
+            if not _is_git_repo(canonical):
+                raise ToolError(f"managed canonical source is not a Git work tree: {canonical}")
+            _validate_remote(source, canonical)
+            _validate_case_provenance(case_path, canonical, source["remote_url"])
         case_ref = _resolve_ref(
             case_path, source["ref_kind"], source["ref"], source["remote"]
         )
         case_head = _git(case_path, "rev-parse", "HEAD")
         if case_ref is None or case_ref[1] != case_head:
+            expected = case_ref[1] if case_ref is not None else source["ref"]
             raise ToolError(
                 f"existing case checkout does not match requested ref "
-                f"{source['ref']!r}: {case_path}"
+                f"{source['ref']!r}: expected {expected}, actual HEAD {case_head}: {case_path}"
             )
+        if pinned:
+            observations[source_id] = {
+                "pinned_commit": case_head,
+                "case_remote": _git(case_path, "remote", "get-url", source["remote"], check=False),
+            }
         resolved[source_id] = {
             "kind": "managed_git",
             "canonical_path": str(canonical),
@@ -375,6 +397,8 @@ def _assess_git(
         }
         return
 
+    if not _is_git_repo(canonical):
+        raise ToolError(f"managed canonical source is not a Git work tree: {canonical}")
     _canonical_is_clean(canonical)
     canonical_head = _git(canonical, "rev-parse", "HEAD")
     canonical_ref = _resolve_ref(
@@ -387,10 +411,11 @@ def _assess_git(
     }
     checkout_ref: str
     if canonical_ref is None:
-        if source["ref_kind"] == "tag":
+        _validate_remote(source, canonical)
+        if not pinned and source["ref_kind"] == "tag":
             argv = ["git", "fetch", source["remote"], "tag", source["ref"]]
             checkout_ref = f"refs/tags/{source['ref']}"
-        elif source["ref_kind"] == "branch":
+        elif not pinned and source["ref_kind"] == "branch":
             destination = f"refs/remotes/{source['remote']}/{source['ref']}"
             argv = [
                 "git",
@@ -409,11 +434,14 @@ def _assess_git(
                 argv,
                 "获取缺失的目标 ref",
                 kind="git",
+                network=_remote_uses_network(source["remote_url"]),
             )
         )
     else:
         checkout_ref = canonical_ref[1]
-        if source["update"] == "pull_ff_only":
+        if not pinned:
+            _validate_remote(source, canonical)
+        if not pinned and source["update"] == "pull_ff_only":
             current_branch = _git(canonical, "branch", "--show-current")
             if current_branch != source["ref"]:
                 raise ToolError(
@@ -433,6 +461,7 @@ def _assess_git(
                     ],
                     "快进更新本地维护分支",
                     kind="git",
+                    network=_remote_uses_network(source["remote_url"]),
                 )
             )
             checkout_ref = f"refs/heads/{source['ref']}"
@@ -526,7 +555,8 @@ def render_acquisition(manifest: dict[str, Any], result: dict[str, Any]) -> str:
         return "\n".join(lines)
     lines.extend(["", "原始源码准备命令："])
     for index, operation in enumerate(result["operations"], start=1):
-        lines.append(f"{index}. {operation['component']}：{operation['purpose']}")
+        access = "联网" if operation.get("network") else "本地"
+        lines.append(f"{index}. [{access}] {operation['component']}：{operation['purpose']}")
         lines.append(f"   工作目录：{operation['cwd']}")
         lines.append(f"   $ {render_argv(operation['argv'])}")
     lines.extend(
@@ -542,6 +572,8 @@ def render_acquisition(manifest: dict[str, Any], result: dict[str, Any]) -> str:
 def execute_acquisition(
     manifest: dict[str, Any],
     supplied_hash: str,
+    *,
+    allow_network: bool = True,
 ) -> int:
     result = assess_sources(manifest)
     expected = result["plan_hash"]
@@ -549,6 +581,18 @@ def execute_acquisition(
         raise ToolError("acquisition plan hash mismatch; run assess again")
     if not result["operations"]:
         raise ToolError("no source acquisition is required")
+    if not allow_network:
+        remote_steps = [
+            render_argv(operation["argv"])
+            for operation in result["operations"]
+            if operation.get("network")
+        ]
+        if remote_steps:
+            raise ToolError(
+                "local sources are missing a ref or update; the plan needs network access: "
+                + ", ".join(remote_steps),
+                status="NETWORK_REQUIRED",
+            )
     print(render_acquisition(manifest, result), flush=True)
     print("\nAcquisition：STARTING", flush=True)
     for operation in result["operations"]:

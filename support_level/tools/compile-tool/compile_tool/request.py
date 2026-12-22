@@ -410,7 +410,10 @@ def verify_assessment(request: dict[str, Any], assessment: dict[str, Any]) -> No
     if assessment["status"] == "ACQUIRE_REQUIRED":
         raise ToolError("source acquisition is required before compile prepare")
     if request["assessment"]["hash"] != assessment["assessment_hash"]:
-        raise ToolError("assessment hash mismatch; run assess and rebuild the request")
+        raise ToolError(
+            "assessment hash mismatch; run assess and rebuild the request",
+            status="REPREPARE_REQUIRED",
+        )
 
 
 def _report_header(request: dict[str, Any]) -> list[str]:

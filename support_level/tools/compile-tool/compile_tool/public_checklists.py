@@ -60,10 +60,10 @@ def prepare_public_checklist(path: Path) -> int:
     raise ToolError(f"unsupported public compile checklist kind: {kind!r}")
 
 
-def run_public_checklist(path: Path) -> int:
+def run_public_checklist(path: Path, *, allow_network: bool = False) -> int:
     kind = checklist_kind(path)
     if kind == PROJECT_CHECKLIST_KIND:
-        return run_checklist(path)
+        return run_checklist(path, allow_network=allow_network)
     if kind == M_SDK_CHECKLIST_KIND:
         return run_m_sdk_checklist(path)
     raise ToolError(f"unsupported public compile checklist kind: {kind!r}")

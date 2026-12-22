@@ -124,7 +124,6 @@ def _normalize_profile_tools(
         else:
             relative = _relative_path(item.get("path"), f"{item_label}.path")
             executable = (support_level / relative).resolve(strict=False)
-            require_within(executable, support_level, f"{item_label}.path")
             stored_path = relative.as_posix()
         version_args = item.get("version_args", ["--version"])
         if not isinstance(version_args, list) or not all(
@@ -1001,13 +1000,19 @@ def apply_project_profile_constraints(
         "compile_checklist.file_input.",
         "compile_checklist.artifact_input.",
     )
-    unexpected_configuration = sorted(
-        key
-        for key in component["configuration"]["values"]
-        if not key.startswith(allowed_prefixes)
-    )
+    unexpected_configuration = {
+        key for key in values if not key.startswith(allowed_prefixes)
+    }
+    if profile["make_recipe_inputs"] is not None:
+        unexpected_configuration.difference_update(
+            {
+                "compile_checklist.make_recipe.source",
+                "compile_checklist.make_recipe.source_hash",
+                "compile_checklist.make_recipe.required_m_payloads",
+            }
+        )
     if unexpected_configuration:
         raise ToolError(
             "project component has configuration values outside its compile profile: "
-            + ", ".join(unexpected_configuration)
+            + ", ".join(sorted(unexpected_configuration))
         )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 from pathlib import Path
 import shutil
@@ -310,6 +310,58 @@ class ChecklistFixture:
 
 
 class ChecklistWorkflowTests(unittest.TestCase):
+    def test_pinned_checkout_and_external_toolchain_build(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            fixture = ChecklistFixture(root)
+            real_compiler = root / fixture.compiler.name
+            fixture.compiler.rename(real_compiler)
+            fixture.compiler.symlink_to(real_compiler)
+            canonical = fixture.projects / "imx-oei" / "source"
+            commit = run_git(canonical, "rev-parse", "HEAD")
+            case_source = fixture.case_root / "sources" / "imx-oei"
+            case_source.parent.mkdir()
+            run_git(root, "clone", str(canonical), str(case_source))
+            run_git(case_source, "remote", "remove", "origin")
+            run_git(case_source, "config", "core.abbrev", "12")
+            makefile = case_source / "Makefile"
+            makefile.write_text(makefile.read_text() + "\n# retained local change\n")
+            path = fixture.oei_checklist()
+            data = yaml.safe_load(path.read_text())
+            data["source"]["ref"] = commit
+            write_yaml(path, data)
+            prepared = io.StringIO()
+            first_patch, second_patch = fixture.patches()
+            with first_patch, second_patch:
+                with redirect_stdout(prepared):
+                    self.assertEqual(main(["prepare", str(path)]), 0)
+                    self.assertEqual(main(["run", str(path)]), 0)
+                self.assertIn(f"已核对提交 {commit}", prepared.getvalue())
+                self.assertIn("remote=未设置", prepared.getvalue())
+                self.assertTrue((fixture.case_root / "artifacts/imx-oei/oei-m33-ddr.bin").is_file())
+                data["source"]["ref"] = "a" * 40
+                write_yaml(path, data)
+                with self.assertRaisesRegex(ToolError, f"actual HEAD {commit}"):
+                    checklists.prepare_checklist(path)
+
+    def test_prepare_lists_network_and_local_run_does_not_fetch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fixture = ChecklistFixture(Path(temp_dir))
+            path = fixture.oei_checklist()
+            data = yaml.safe_load(path.read_text())
+            data["source"]["ref"] = "missing-release"
+            write_yaml(path, data)
+            plan = io.StringIO()
+            error = io.StringIO()
+            first_patch, second_patch = fixture.patches()
+            with first_patch, second_patch, redirect_stdout(plan), redirect_stderr(error):
+                self.assertEqual(main(["prepare", str(path)]), 0)
+                self.assertEqual(main(["run", str(path)]), 2)
+            self.assertIn("[联网]", plan.getvalue())
+            self.assertIn("git fetch origin tag missing-release", error.getvalue())
+            self.assertIn("NETWORK_REQUIRED", error.getvalue())
+            self.assertFalse((fixture.case_root / "sources/imx-oei").exists())
+
     def test_oei_single_checklist_prepare_run_and_reuse(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             fixture = ChecklistFixture(Path(temp_dir))
@@ -339,6 +391,36 @@ class ChecklistWorkflowTests(unittest.TestCase):
     def test_command_mismatch_and_mkimage_artifact_flow(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             fixture = ChecklistFixture(Path(temp_dir))
+            project = fixture.projects / "imx-mkimage"
+            source = project / "source"
+            recipe = source / "fixture-soc" / "soc.mak"
+            recipe.parent.mkdir()
+            recipe.write_text("all:\n", encoding="utf-8")
+            run_git(source, "add", str(recipe.relative_to(source)))
+            run_git(source, "commit", "-m", "add fixture recipe")
+            run_git(source, "tag", "-f", "release-v1")
+            profile_path = project / "COMPILE_PROFILE.yaml"
+            profile = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
+            profile["artifact_inputs"]["m_payload"] = {"type": "nxp.mcore.bin", "multiple": True}
+            profile["make_recipe_inputs"] = {
+                "soc_parameter": "soc",
+                "recipe_parameter": "recipe",
+                "m_payload_slot": "m_payload",
+            }
+            profile["input_contract"] = {
+                "path": "recipe-inputs.yaml",
+                "selectors": ["soc", "recipe"],
+            }
+            write_yaml(
+                fixture.support / "recipe-inputs.yaml",
+                {
+                    "schema_version": 1,
+                    "kind": "project_input_matrix",
+                    "selectors": ["soc", "recipe"],
+                    "recipes": {"fixture-soc": {}},
+                },
+            )
+            write_yaml(profile_path, profile)
             first_patch, second_patch = fixture.patches()
             with first_patch, second_patch:
                 bad = fixture.oei_checklist()
@@ -358,6 +440,12 @@ class ChecklistWorkflowTests(unittest.TestCase):
                     self.assertEqual(main(["prepare", str(mkimage)]), 0)
                 self.assertIn("stage-oei", prepared.getvalue())
                 self.assertIn("stage-fixed", prepared.getvalue())
+                self.assertIn("V4 无预置的此目标输入规则", prepared.getvalue())
+                manifest = load_manifest(mkimage.parent / "manifest.yaml")
+                values = manifest["components"]["imx-mkimage"]["configuration"]["values"]
+                self.assertEqual(
+                    values["compile_checklist.make_recipe.source"], "fixture-soc/soc.mak"
+                )
                 with redirect_stdout(io.StringIO()):
                     self.assertEqual(main(["run", str(mkimage)]), 0)
                 flashbin = fixture.case_root / "artifacts" / "imx-mkimage" / "flash.bin"
@@ -498,7 +586,7 @@ class RealProjectChecklistContractTests(unittest.TestCase):
         write_yaml(path, data)
         return path
 
-    def test_mkimage_recipe_contract_blocks_missing_roles_and_unknown_recipe(self) -> None:
+    def test_mkimage_recipe_contract_blocks_missing_roles_only_for_known_recipe(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             case_root = Path(temp_dir) / "mkimage-contract-case"
             case_root.mkdir()
@@ -507,8 +595,14 @@ class RealProjectChecklistContractTests(unittest.TestCase):
                 checklists.normalize_checklist(path)
 
             path = self._mkimage_draft(case_root, recipe="flash_kernel")
-            with self.assertRaisesRegex(ToolError, "unsupported project input combination"):
-                checklists.normalize_checklist(path)
+            checklist = checklists.normalize_checklist(path)
+            self.assertFalse(checklist["registered_recipe"])
+            self.assertTrue(checklist["make_recipe"]["target_found"])
+
+            path = self._mkimage_draft(case_root, recipe="flash_unlisted_fixture_target")
+            checklist = checklists.normalize_checklist(path)
+            self.assertFalse(checklist["registered_recipe"])
+            self.assertFalse(checklist["make_recipe"]["target_found"])
 
     def _producer_stub(
         self,

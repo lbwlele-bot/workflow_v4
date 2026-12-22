@@ -64,9 +64,10 @@ records/compile/imx-mkimage/compile.yaml
 依赖方向是 `producer exports artifact -> imx-mkimage consumes artifact`，不是
 producer 依赖 flash.bin。
 
-`RECIPE_CONTRACTS.yaml` 当前只放行 `iMX94/iMX95` 的 `flash_a55`、`flash_all`，
-并约束非 M producer、artifact slot 和身份关系。M payload 集合和 mkimage
-落位由选定源码 ref 的 `<SOC>/soc.mak` 动态得出。
+`RECIPE_CONTRACTS.yaml` 为 `iMX94/iMX95` 的 `flash_a55`、`flash_all` 提供非 M
+producer、artifact slot 和身份检查。其他目标按选定源码和本次清单准备输入，
+工具提示缺少预置规则，打包依赖由 `make` 检查。M payload 集合和 mkimage
+落位由选定源码的 `<SOC>/soc.mak` 动态得出。
 `FIXED_ASSETS.yaml` 对本地已知 i.MX95 B0 LPDDR5 和 i.MX943 A0
 LPDDR4/LPDDR5 的 AHAB/DDR firmware 做 role、暂存名和 SHA-256 绑定。
 M payload 已接入独立 producer；SCFW release-package producer 仍未完成迁移。旧

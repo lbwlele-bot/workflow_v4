@@ -15,13 +15,13 @@ description: 帮助主 Agent 理解 NXP i.MX case 的整体流程，划分阶段
 
 例如，第一次编译使用 `01-compile-task.md` 和 `01-compile-result.md`，随后上板使用 `02-board-exec-task.md` 和 `02-board-exec-result.md`。
 
-[case 目录说明](../../../../support_level/work/README.md#交接记录怎么写)列出了任务和回执的命令。恢复旧 case 时，先找到未收回执的任务，对照已有证据判断是继续原任务、补写结果还是发布新任务。
+[case 目录说明](../../../../support_level/work/README.md#交接记录怎么写)列出了任务和回执的命令。恢复旧 case 时，先用 `workflow.py status` 找未收回执的任务；没有未收回执的任务时，读最后一轮验收。把任务、清单、日志和工具状态交给执行方，核对原进程是否仍在跑，再决定是继续执行、补回执还是发下一单。README 只作导航，恢复可以直接从这些文件开始。
 
 ## 在 Codex 中派发并收回结果
 
 1. 主 Agent 用 `workflow.py issue` 发布任务单。使用 [编译任务模板](../compile/assets/compile-task.md)或[板级任务模板](../board-exec/assets/board-exec-task.md)，给出已确定的输入、允许范围、验收和回传要求。通用做法由执行工作区的 skill 提供。
 2. 为任务选择 [compile 执行入口](../../../compile/AGENTS.md) 或 [board-exec 执行入口](../../../board-exec/AGENTS.md)。复用对应工作区中空闲的 Terra High 实例时，只发本轮任务单绝对路径。新开实例时，调用 `spawn_agent` 显式传入 `model: "gpt-6.1-terra"`、`reasoning_effort: "high"`、`fork_turns: "none"`，消息给出执行入口和任务单的绝对路径。该配置启动失败时，按第 4 步记录阻塞。后续步骤依赖本轮结果时，先等本轮验收，再派发下一步。同一块板和对应串口同一时间只交给一个执行方。
-3. 子 Agent 在任务规定的范围内执行，保存原始输出，向主 Agent 回传结果、证据路径和实际停止点。编译子 Agent 自行核对 `prepare` 后执行 `run`，需要改变任务边界或补充关键输入时回交。主 Agent 按 agent ID 收取结果，再核对原始证据，用 `workflow.py record` 写同编号回执，并用 `status` 核对配对。工具成功、阶段验收和运行态结论按各自证据记录。
+3. 子 Agent 在任务规定的范围内执行，逐步保存使用的清单和原始输出，向主 Agent 回传结果、证据路径和实际停止点。编译子 Agent 自行核对 `prepare` 后执行 `run`，需要改变任务边界或补充关键输入时回交。主 Agent 按 agent ID 收取结果，再核对原始证据，用 `workflow.py record` 写同编号回执，记录验收结论和已明确的下一步，并用 `status` 核对配对。工具成功、阶段验收和运行态结论按各自证据记录。
 4. 子 Agent 启动失败、退出后缺回执，或任务触发人工接手时，主 Agent 记录已取得的证据和阻塞点。续做先确认原执行已结束或接手边界已明确，再依据本地日志和现场状态决定补回执或重新派发。实板状态有变化或未核清时，后续动作按板级规则重新探测。
 
 ## 进入下一步前

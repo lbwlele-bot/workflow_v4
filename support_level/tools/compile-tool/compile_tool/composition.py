@@ -56,7 +56,9 @@ def _expand_make_variables(value: str, variables: dict[str, str]) -> str:
     raise ToolError("soc.mak variable expansion is recursive")
 
 
-def make_recipe_m_images(text: str, recipe: str) -> list[str]:
+def make_recipe_m_images(
+    text: str, recipe: str, *, allow_unresolved: bool = False
+) -> list[str] | None:
     """Return M image prerequisites from a make target without running Make."""
     variables: dict[str, str] = {}
     targets: dict[str, list[str]] = {}
@@ -69,6 +71,8 @@ def make_recipe_m_images(text: str, recipe: str) -> list[str]:
         if target:
             targets[target.group(1)] = target.group(2).split()
     if recipe not in targets:
+        if allow_unresolved:
+            return None
         raise ToolError(f"soc.mak does not define recipe target: {recipe}")
 
     images: set[str] = set()
@@ -103,7 +107,7 @@ def _soc_makefile_at_ref(source_root: Path, source_ref: str, soc: str) -> tuple[
         path = source_root / relative
         if not path.is_file():
             raise ToolError(f"mkimage recipe source is unavailable: {path}")
-        text = path.read_text(encoding="utf-8")
+        text = path.read_bytes().decode("utf-8", errors="replace")
     return relative, text
 
 
@@ -112,16 +116,40 @@ def validate_make_recipe_m_payloads(
     *,
     source_root: Path,
     source_ref: str,
+    case_source: Path,
     parameters: dict[str, str],
     inputs: dict[str, Any],
+    registered_recipe: bool,
 ) -> dict[str, Any] | None:
     if contract is None:
         return None
     soc = parameters[contract["soc_parameter"]]
     recipe = parameters[contract["recipe_parameter"]]
-    relative, text = _soc_makefile_at_ref(source_root, source_ref, soc)
-    candidates = make_recipe_m_images(text, recipe)
+    if (case_source / ".git").exists():
+        relative = f"{soc}/soc.mak"
+        path = case_source / relative
+        if not path.is_file():
+            raise ToolError(f"mkimage recipe source is unavailable: {path}")
+        text = path.read_bytes().decode("utf-8", errors="replace")
+    else:
+        relative, text = _soc_makefile_at_ref(source_root, source_ref, soc)
+    candidates = make_recipe_m_images(text, recipe, allow_unresolved=not registered_recipe)
     slot = contract["m_payload_slot"]
+    selected = {
+        entry["stage_to"]: entry
+        for entry in inputs["artifacts"]
+        if entry["slot"] == slot
+    }
+    if candidates is None:
+        candidates = []
+        for destination in selected:
+            filename = Path(destination).name
+            if destination != f"{soc}/{filename}" or not M_IMAGE_RE.fullmatch(filename):
+                raise ToolError(f"invalid mkimage M payload destination: {destination}")
+            candidates.append(filename)
+        target_found = False
+    else:
+        target_found = True
     claimed_elsewhere = {
         Path(entry["stage_to"]).name
         for entry in [*inputs["artifacts"], *inputs["files"]]
@@ -129,11 +157,6 @@ def validate_make_recipe_m_payloads(
     }
     required_files = [name for name in candidates if name not in claimed_elsewhere]
     required_destinations = {f"{soc}/{name}": name for name in required_files}
-    selected = {
-        entry["stage_to"]: entry
-        for entry in inputs["artifacts"]
-        if entry["slot"] == slot
-    }
     missing = sorted(set(required_destinations) - set(selected))
     extra = sorted(set(selected) - set(required_destinations))
     if missing:
@@ -164,6 +187,7 @@ def validate_make_recipe_m_payloads(
         "source_hash": hash_data(text),
         "soc": soc,
         "recipe": recipe,
+        "target_found": target_found,
         "required_m_payloads": required_destinations,
         "identities": identities,
     }
@@ -293,9 +317,10 @@ def validate_input_contract(
     inputs: dict[str, Any],
     *,
     dynamic_artifact_slots: set[str] | None = None,
-) -> None:
+    allow_unlisted: bool = False,
+) -> bool:
     if contract_reference is None:
-        return
+        return True
     path = Path(contract_reference["path"])
     raw = mapping_value(load_yaml(path, "project input contract"), "project input contract")
     if hash_data(raw) != contract_reference["hash"]:
@@ -311,13 +336,14 @@ def validate_input_contract(
     for selector in selectors:
         value = parameters[selector]
         selector_values.append(value)
-        selected_contract = mapping_value(
-            selected_contract, "project input contract selector matrix"
-        ).get(value)
-        if selected_contract is None:
+        options = mapping_value(selected_contract, "project input contract selector matrix")
+        if value not in options:
+            if allow_unlisted:
+                return False
             raise ToolError(
                 "unsupported project input combination: " + "/".join(selector_values)
             )
+        selected_contract = options[value]
     contract = mapping_value(selected_contract, "selected project input contract")
     reject_unknown_keys(
         contract,
@@ -418,12 +444,15 @@ def validate_input_contract(
                 f"input contract relation requires {required_role} producer "
                 f"parameter {parameter}={expected}"
             )
+    return True
 
 
 def validate_fixed_asset_contract(
     contract_reference: dict[str, Any] | None,
     parameters: dict[str, str],
     inputs: dict[str, Any],
+    *,
+    exact_roles: bool = True,
 ) -> None:
     if contract_reference is None:
         return
@@ -465,9 +494,9 @@ def validate_fixed_asset_contract(
     }
     missing = sorted(set(definitions) - set(selected))
     extra = sorted(set(selected) - set(definitions))
-    if missing:
+    if exact_roles and missing:
         raise ToolError("fixed asset contract requires roles: " + ", ".join(missing))
-    if extra:
+    if exact_roles and extra:
         raise ToolError("fixed asset contract has unknown roles: " + ", ".join(extra))
     for role, definition_value in definitions.items():
         label = f"fixed_asset.files.{role}"
@@ -477,13 +506,20 @@ def validate_fixed_asset_contract(
             {"slot", "stage_to", "sha256", "provenance"},
             label,
         )
-        entry = selected[role]
         expected_slot = text_value(definition.get("slot"), f"{label}.slot")
-        if entry["slot"] != expected_slot:
-            raise ToolError(f"fixed asset role {role} requires slot {expected_slot}")
         expected_stage = text_value(
             definition.get("stage_to"), f"{label}.stage_to"
         )
+        entry = selected.get(role)
+        if entry is None:
+            entry = next(
+                (item for item in selected.values() if item["stage_to"] == expected_stage),
+                None,
+            )
+        if entry is None:
+            continue
+        if entry["slot"] != expected_slot:
+            raise ToolError(f"fixed asset role {role} requires slot {expected_slot}")
         if entry["stage_to"] != expected_stage:
             raise ToolError(
                 f"fixed asset role {role} must stage to {expected_stage}"

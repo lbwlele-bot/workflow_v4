@@ -68,6 +68,14 @@ requirements、source plan、assess、命令门禁和完整 cwd/env/原始命令
 由工具生成，AI 不维护。任何已经提供项目清单的 target，直接提交其
 manifest/request 执行都会被阻断。
 
+工具链和 SDK 可以通过软链接共享。工具检查实际文件、执行能力以及适用的版本和哈希。
+Git 清单支持项目默认的 tag/branch，也接受完整提交 ID。已有 case 副本指定完整提交时，
+工具核对实际 HEAD 并在计划中记录 remote。实际补丁和文件仍需在隔离副本中复现。
+
+源码准备计划逐项标出本地操作和联网操作。任务允许联网时，Terra 才用
+`compile-tool run <compile.yaml> --allow-network` 执行计划中的联网 Git 操作。
+本地 worktree 和归档解压使用普通 `run`。显式 `acquire` 仍执行传入的源码计划。
+
 M SDK 使用专用公开清单
 `records/compile/m_freertos_sdk/compile.yaml`。清单可以声明多个独立 job，
 工具按本轮实际 SDK 版本自动选择 legacy 或 West backend，源码构建固定发布同源
@@ -79,11 +87,12 @@ SDK 发布包需要登录 NXP 获取，compile-tool 不自动下载。本地缺�
 可把包放入当前 case 并在清单填写 `archive/sdk_release/trust_reason`。工具只对
 本轮选中的包计算和比较 SHA-256，状态摘要仍由一次 `prepare` 自动完成。
 
-`imx-mkimage` 从选定源码 ref 的 `<SOC>/soc.mak` 提取 recipe 的 M payload
+`imx-mkimage` 从实际选用源码的 `<SOC>/soc.mak` 提取 recipe 的 M payload
 文件名，再按 producer identity 检查类型、SoC、core role 和隔离源码内落位；
 `compile_targets/flashbin/RECIPE_CONTRACTS.yaml` 不再复制 M 镜像列表。当前完整
 非 M producer/fixed-input 合同先覆盖
-`iMX94/iMX95` 的 `flash_a55` 与 `flash_all`；其它 recipe 不会被静默放行。
+`iMX94/iMX95` 的 `flash_a55` 与 `flash_all`。其他目标由本次清单提供输入，
+工具提示缺少预置规则，仍可运行原生 `make`。静态检查识别不出的目标由 `make` 解析。
 `compile_targets/flashbin/FIXED_ASSETS.yaml` 有匹配记录时，工具按记录校验
 AHAB/DDR 固件的 role、目标文件名和 SHA-256。未登记的组合仍按
 recipe 和本次清单检查必需输入。
@@ -287,3 +296,7 @@ parameters:
 - `2`：schema、参数规则、路径、状态、hash 或执行范围不合法
 - `3`：必须先执行 acquire
 - 其他非零值：源码准备或实际编译命令退出码
+
+退出码 `2` 的常见可恢复原因单独标出。`CASE_BUSY` 表示同 case 有其他进程，
+`REPREPARE_REQUIRED` 表示需要重新准备，`REUSE_UNAVAILABLE` 表示无法复用当前结果，
+`NETWORK_REQUIRED` 表示计划需要联网取得源码。

@@ -188,11 +188,14 @@ class MSdkChecklistTests(unittest.TestCase):
                 with self.assertRaisesRegex(ToolError, "STATUS: USER_INPUT_REQUIRED"):
                     m_sdk.normalize_m_sdk_checklist(checklist)
 
-    def test_unrelated_missing_catalog_package_does_not_block_selected_package(self) -> None:
+    def test_selected_package_can_be_a_symlink_to_an_external_archive(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             archive = self._legacy_archive(root)
             catalog = self._catalog(root, archive)
+            linked_archive = catalog.parent / archive.name
+            linked_archive.unlink()
+            linked_archive.symlink_to(archive)
             raw = yaml.safe_load(catalog.read_text())
             raw["packages"]["SDK_MISSING_UNUSED"] = {
                 **raw["packages"]["SDK_FIXTURE"],
@@ -205,6 +208,7 @@ class MSdkChecklistTests(unittest.TestCase):
             with patch.object(m_sdk, "CATALOG_PATH", catalog):
                 normalized = m_sdk.normalize_m_sdk_checklist(checklist)
             self.assertEqual(normalized["package"]["id"], "SDK_FIXTURE")
+            self.assertEqual(normalized["package"]["archive"], str(archive))
 
     def test_user_provided_unregistered_sdk_builds_without_catalog_edit(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -215,7 +219,9 @@ class MSdkChecklistTests(unittest.TestCase):
             case = self._case(root)
             supplied = case / "inputs" / "sdk" / "customer-sdk.tar.gz"
             supplied.parent.mkdir(parents=True)
-            supplied.write_bytes(archive.read_bytes())
+            external = root / "customer-sdk-archive"
+            external.write_bytes(archive.read_bytes())
+            supplied.symlink_to(external)
             checklist = self._checklist(
                 case,
                 compiler,

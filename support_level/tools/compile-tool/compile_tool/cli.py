@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import sys
 
@@ -80,6 +81,11 @@ def build_parser() -> argparse.ArgumentParser:
         "run", help="validate and execute a prepared compile checklist or request"
     )
     run.add_argument("request", type=Path)
+    run.add_argument(
+        "--allow-network",
+        action="store_true",
+        help="allow network Git operations shown in prepare when the task permits them",
+    )
     return parser
 
 
@@ -128,10 +134,11 @@ def _prepare_or_run(
     request_path: Path,
     *,
     execute: bool,
+    allow_network: bool = False,
 ) -> int:
     if is_public_checklist(request_path):
         return (
-            run_public_checklist(request_path)
+            run_public_checklist(request_path, allow_network=allow_network)
             if execute
             else prepare_public_checklist(request_path)
         )
@@ -157,6 +164,14 @@ def _prepare_or_run(
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    allow_network = getattr(args, "allow_network", False)
+    local_git_only = args.command in {"assess", "prepare"} or (
+        args.command == "run" and not allow_network
+    )
+    old_git_protocols = os.environ.get("GIT_ALLOW_PROTOCOL")
+    if local_git_only:
+        file_allowed = old_git_protocols is None or "file" in old_git_protocols.split(":")
+        os.environ["GIT_ALLOW_PROTOCOL"] = "file" if file_allowed else ""
     try:
         if args.command == "assess":
             return _assess_command(args.manifest)
@@ -174,7 +189,14 @@ def main(argv: list[str] | None = None) -> int:
         return _prepare_or_run(
             args.request,
             execute=args.command == "run",
+            allow_network=allow_network,
         )
     except ToolError as exc:
-        print(f"compile-tool: BLOCKED: {exc}", file=sys.stderr)
+        print(f"compile-tool: {exc.status}: {exc}", file=sys.stderr)
         return 2
+    finally:
+        if local_git_only:
+            if old_git_protocols is None:
+                os.environ.pop("GIT_ALLOW_PROTOCOL", None)
+            else:
+                os.environ["GIT_ALLOW_PROTOCOL"] = old_git_protocols

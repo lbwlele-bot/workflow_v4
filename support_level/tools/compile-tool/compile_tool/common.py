@@ -16,13 +16,16 @@ import yaml
 
 
 HASH_RE = re.compile(r"^(?:sha256:)?([0-9a-fA-F]{64})$")
+GIT_COMMIT_RE = re.compile(r"[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?")
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/+@{}~-]*$")
 MAX_COMMAND_OUTPUT = 64 * 1024
 
 
 class ToolError(ValueError):
-    pass
+    def __init__(self, message: str, *, status: str = "BLOCKED") -> None:
+        super().__init__(message)
+        self.status = status
 
 
 def text_value(value: Any, label: str) -> str:
@@ -189,7 +192,11 @@ def case_lock(case_root: Path) -> Iterator[None]:
         try:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ToolError(f"compile state is locked by another process: {case_root}") from exc
+            raise ToolError(
+                f"compile state is locked by another process: {case_root}; "
+                "wait for the active compile-tool process and try again",
+                status="CASE_BUSY",
+            ) from exc
         try:
             yield
         finally:

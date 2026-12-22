@@ -8,6 +8,7 @@ import tempfile
 from typing import Any
 
 from .common import (
+    GIT_COMMIT_RE,
     ToolError,
     atomic_write_yaml,
     hash_data,
@@ -208,12 +209,13 @@ def materialize_component_workspace(
     source_spec = execution["source"]
     source = Path(source_spec["case_path"])
     canonical = Path(source_spec["canonical_path"])
+    clone_source = source if GIT_COMMIT_RE.fullmatch(source_spec["ref"]) else canonical
     workspace = Path(execution["workspace"])
     owner_root = _prepare_owner_root(manifest, component_id, execution)
     temp_path = Path(tempfile.mkdtemp(prefix=".source.prepare-", dir=owner_root))
     try:
         _run_with_input(
-            ["git", "clone", "--shared", "--no-checkout", str(canonical), str(temp_path)],
+            ["git", "clone", "--shared", "--no-checkout", str(clone_source), str(temp_path)],
             owner_root,
         )
         source_snapshot = git_source_snapshot(source)
@@ -221,10 +223,8 @@ def materialize_component_workspace(
             ["git", "checkout", "--detach", source_snapshot["commit"]],
             temp_path,
         )
-        diff = _run_with_input(
-            ["git", "diff", "--binary", "--no-ext-diff", "HEAD", "--"],
-            source,
-        )
+        full_diff = ["git", "diff", "--full-index", "--binary", "--no-ext-diff", "HEAD", "--"]
+        diff = _run_with_input(full_diff, source)
         if diff:
             _run_with_input(
                 ["git", "apply", "--binary", "--whitespace=nowarn", "-"],
@@ -234,10 +234,15 @@ def materialize_component_workspace(
         _copy_untracked(source, temp_path)
         materialized = git_source_snapshot(temp_path)
         if _source_identity(materialized) != _source_identity(source_snapshot):
-            raise ToolError(
-                f"isolated workspace does not reproduce the source identity for "
-                f"{manifest['target']}/{component_id}"
-            )
+            if (
+                materialized["commit"] != source_snapshot["commit"]
+                or materialized["untracked"] != source_snapshot["untracked"]
+                or diff != _run_with_input(full_diff, temp_path)
+            ):
+                raise ToolError(
+                    f"isolated workspace does not reproduce the source identity for "
+                    f"{manifest['target']}/{component_id}"
+                )
 
         if workspace.exists() or workspace.is_symlink():
             if workspace.is_symlink() or not workspace.is_dir():

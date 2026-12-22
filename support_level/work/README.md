@@ -25,7 +25,7 @@
 - `artifacts/`：镜像、补丁、脚本、配置、打包结果
 - `state/`：跨阶段执行时的最小状态实例
 
-按 [workflow](../../workspace/.agents/skills/workflow/SKILL.md) 初始化 `leger/` 并发任务。续做时从未配对的任务和它引用的执行证据恢复。每次派发使用下一个编号，回执沿用本次任务的编号和步骤名。
+按 [workflow](../../workspace/.agents/skills/workflow/SKILL.md) 初始化 `leger/` 并发任务。主 Agent 派发时记录目标和范围，验收时记录结论和已明确的下一步。编译 Agent 开跑前保存清单，执行时把原始输出持续写到 `logs/compile/`。突然中断时，从未配对的任务、清单、日志和工具状态恢复。README 只作导航。每次新派发使用下一个编号，回执沿用本次任务的编号和步骤名。
 
 ## 交接记录怎么写
 

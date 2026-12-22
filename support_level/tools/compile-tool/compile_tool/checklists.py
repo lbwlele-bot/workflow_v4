@@ -265,7 +265,7 @@ def normalize_checklist(path: Path) -> dict[str, Any]:
         raise ToolError("checklist.intent.reason must be resolved")
     inputs = _normalize_inputs(raw.get("inputs"), case_root, profile)
     make_recipe_contract = profile.get("make_recipe_inputs")
-    validate_input_contract(
+    registered_recipe = validate_input_contract(
         profile["input_contract"],
         parameters,
         inputs,
@@ -274,16 +274,21 @@ def normalize_checklist(path: Path) -> dict[str, Any]:
             if make_recipe_contract is not None
             else set()
         ),
+        allow_unlisted=make_recipe_contract is not None,
     )
+    case_source = (case_root / profile["source"]["case_path"]).resolve()
+    require_within(case_source, case_root, "profile case source path")
     make_recipe = validate_make_recipe_m_payloads(
         make_recipe_contract,
         source_root=Path(profile["source"]["canonical_path"]),
         source_ref=ref,
+        case_source=case_source,
         parameters=parameters,
         inputs=inputs,
+        registered_recipe=registered_recipe,
     )
     validate_fixed_asset_contract(
-        profile["fixed_asset_contract"], parameters, inputs
+        profile["fixed_asset_contract"], parameters, inputs, exact_roles=registered_recipe
     )
     return {
         "path": str(path),
@@ -300,6 +305,7 @@ def normalize_checklist(path: Path) -> dict[str, Any]:
         "outputs": raw["outputs"],
         "profile": profile,
         "make_recipe": make_recipe,
+        "registered_recipe": registered_recipe,
     }
 
 
@@ -589,6 +595,10 @@ def _render_checklist_plan(
     ]
     for name, value in checklist["parameters"].items():
         lines.append(f"- {name}：{value}")
+    for name, source in assessment["source"]["observations"].items():
+        if "pinned_commit" in source:
+            remote = source["case_remote"] or "未设置"
+            lines.append(f"源码 {name}：已核对提交 {source['pinned_commit']}，remote={remote}")
     if checklist.get("make_recipe") is not None:
         recipe = checklist["make_recipe"]
         payloads = ", ".join(recipe["required_m_payloads"].values()) or "无"
@@ -599,6 +609,10 @@ def _render_checklist_plan(
                 f"M payload：{payloads}",
             ]
         )
+        if not checklist["registered_recipe"]:
+            lines.append("提示：V4 无预置的此目标输入规则，由实际 make 检查本次清单提供的输入。")
+        if not recipe["target_found"]:
+            lines.append("提示：未从 soc.mak 静态识别目标，交由 make 解析。")
     lines.extend(
         [
             "",
@@ -622,7 +636,11 @@ def _render_checklist_plan(
         else:
             lines.append("   环境变量：无")
         lines.append(f"   $ {step['command']}")
-    lines.extend(["", "Decision：READY_FOR_RUN"])
+    network = assessment["status"] == "ACQUIRE_REQUIRED" and any(
+        step.get("network") for step in assessment["source"]["operations"]
+    )
+    decision = "NETWORK_REQUIRED" if network else "READY_FOR_RUN"
+    lines.extend(["", f"Decision：{decision}"])
     return "\n".join(lines)
 
 
@@ -635,7 +653,10 @@ def _prepare_normalized_checklist(checklist: dict[str, Any]) -> int:
         and checklist["intent"]["action"] == "reuse"
         and assessment["state_summary"] != "MATCHED"
     ):
-        raise ToolError("checklist requests reuse but observed software state has changes")
+        raise ToolError(
+            "checklist requests reuse but observed software state has changes",
+            status="REUSE_UNAVAILABLE",
+        )
     request = _request_for(
         checklist,
         manifest,
@@ -666,9 +687,12 @@ def prepare_checklist(path: Path) -> int:
         return _prepare_normalized_checklist(checklist)
 
 
-def _run_normalized_checklist(checklist: dict[str, Any]) -> int:
+def _run_normalized_checklist(checklist: dict[str, Any], *, allow_network: bool) -> int:
+    prepared_path = _prepared_path(checklist)
+    if not prepared_path.is_file():
+        raise ToolError("prepared checklist record is missing; run prepare first", status="REPREPARE_REQUIRED")
     prepared = mapping_value(
-        load_yaml(_prepared_path(checklist), "prepared checklist record"),
+        load_yaml(prepared_path, "prepared checklist record"),
         "prepared checklist record",
     )
     manifest = materialize_checklist_manifest(checklist)
@@ -677,24 +701,41 @@ def _run_normalized_checklist(checklist: dict[str, Any]) -> int:
         or prepared.get("checklist_hash") != checklist["hash"]
         or prepared.get("manifest_hash") != manifest["hash"]
     ):
-        raise ToolError("checklist changed after prepare; run prepare again")
+        raise ToolError(
+            "checklist changed after prepare; run prepare again",
+            status="REPREPARE_REQUIRED",
+        )
     if prepared.get("external_identity") != _external_identity(manifest):
-        raise ToolError("checklist tools or inputs changed after prepare; run prepare again")
+        raise ToolError(
+            "checklist tools or inputs changed after prepare; run prepare again",
+            status="REPREPARE_REQUIRED",
+        )
     assessment = assess(manifest)
     if assessment["status"] == "ACQUIRE_REQUIRED":
         if prepared.get("acquisition_plan_hash") != assessment["source"]["plan_hash"]:
-            raise ToolError("source acquisition plan changed after prepare; run prepare again")
-        result = execute_acquisition(manifest, assessment["source"]["plan_hash"])
+            raise ToolError(
+                "source acquisition plan changed after prepare; run prepare again",
+                status="REPREPARE_REQUIRED",
+            )
+        result = execute_acquisition(
+            manifest, assessment["source"]["plan_hash"], allow_network=allow_network
+        )
         if result != 0:
             return result
         assessment = assess(manifest)
     elif prepared.get("assessment_hash") != assessment.get("assessment_hash"):
-        raise ToolError("software state changed after prepare; run prepare again")
+        raise ToolError(
+            "software state changed after prepare; run prepare again",
+            status="REPREPARE_REQUIRED",
+        )
     if assessment["status"] != "READY":
         raise ToolError("project checklist source is not ready after acquisition")
     if checklist["intent"]["action"] == "reuse":
         if assessment["state_summary"] != "MATCHED":
-            raise ToolError("checklist requests reuse but observed software state has changes")
+            raise ToolError(
+                "checklist requests reuse but observed software state has changes",
+                status="REUSE_UNAVAILABLE",
+            )
         state = load_state(manifest)
         write_state(manifest, state)
         print("compile-tool: checklist state matched; reused successful project output")
@@ -705,7 +746,7 @@ def _run_normalized_checklist(checklist: dict[str, Any]) -> int:
     return execute_v2(request, assessment)
 
 
-def run_checklist(path: Path) -> int:
+def run_checklist(path: Path, *, allow_network: bool = False) -> int:
     checklist = normalize_checklist(path)
     with case_lock(Path(checklist["case_root"])):
-        return _run_normalized_checklist(checklist)
+        return _run_normalized_checklist(checklist, allow_network=allow_network)
